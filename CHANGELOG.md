@@ -5,7 +5,11 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [1.3.0] - 2026-12-12
+
+Adds settings for choosing which tokens the claims are added to, and picks up
+upstream updates to the libraries bundled inside the fat JAR. Existing mappers
+keep working as before.
 
 ### Added
 - **Token settings for the OIDC mapper** — choose whether the claims are added to the ID token, access token, lightweight access token, UserInfo and token introspection, as in Keycloak's built-in mappers. The REST APIs are not called for tokens that are turned off. Mappers saved before this release keep adding claims to the same tokens as before ([#107](https://github.com/JoWe112/keycloak-rest-claim-mapper/issues/107))
