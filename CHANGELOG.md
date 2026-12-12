@@ -5,6 +5,31 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Changed
+- Bundled **GraalVM** `25.2.4` → `25.4.4.1.1` ([#95](https://github.com/JoWe112/keycloak-rest-claim-mapper/pull/95))
+- Bundled **Apache HttpClient5** `5.6.4` → `5.6.5` ([#99](https://github.com/JoWe112/keycloak-rest-claim-mapper/pull/99))
+- Bundled **Jackson** `2.22.1` → `2.22.4` ([#103](https://github.com/JoWe112/keycloak-rest-claim-mapper/pull/103))
+- Bundled **json-smart** `2.6.0` → `2.6.1` ([#104](https://github.com/JoWe112/keycloak-rest-claim-mapper/pull/104))
+- Bundled **slf4j-api** `2.0.18` → `2.0.20` ([#94](https://github.com/JoWe112/keycloak-rest-claim-mapper/pull/94))
+
+### Fixed
+- The fat JAR now bundles the `jackson-annotations` version that matches `jackson-databind` (`2.22`) instead of the older `2.21` brought in by Keycloak ([#105](https://github.com/JoWe112/keycloak-rest-claim-mapper/issues/105))
+
+### Tests
+- The Test Query integration test now runs against the Keycloak version the provider is compiled for, instead of a hardcoded `26.6.4` ([#105](https://github.com/JoWe112/keycloak-rest-claim-mapper/issues/105))
+
+### Docs
+- Deployment guide: the Dockerfile example uses Keycloak `26.8.1`, set once through a build argument ([#105](https://github.com/JoWe112/keycloak-rest-claim-mapper/issues/105))
+
+### Dependencies
+- Keycloak (compile target, `provided` scope) `26.7.1` → `26.8.1` ([#100](https://github.com/JoWe112/keycloak-rest-claim-mapper/pull/100))
+- testcontainers-keycloak `4.3.1` → `4.4.0` ([#97](https://github.com/JoWe112/keycloak-rest-claim-mapper/pull/97))
+- maven-compiler-plugin `3.15.0` → `3.16.0` ([#91](https://github.com/JoWe112/keycloak-rest-claim-mapper/pull/91))
+- maven-surefire-plugin and maven-failsafe-plugin `3.5.6` → `3.6.1` ([#102](https://github.com/JoWe112/keycloak-rest-claim-mapper/pull/102), [#101](https://github.com/JoWe112/keycloak-rest-claim-mapper/pull/101))
+- `actions/setup-java` `5` → `6` ([#86](https://github.com/JoWe112/keycloak-rest-claim-mapper/pull/86))
+
 ## [1.2.2] - 2026-08-19
 
 Maintenance release. No changes to the mapper's own logic — this picks up

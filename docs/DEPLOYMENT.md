@@ -38,11 +38,13 @@ cp target/kc-rest-claim-mapper-1.2.2.jar /opt/keycloak/providers/
 ### Kubernetes / Helm example
 
 ```dockerfile
-FROM quay.io/keycloak/keycloak:26.7.1 AS builder
+ARG KEYCLOAK_VERSION=26.8.1
+
+FROM quay.io/keycloak/keycloak:${KEYCLOAK_VERSION} AS builder
 COPY kc-rest-claim-mapper-1.2.2.jar /opt/keycloak/providers/
 RUN /opt/keycloak/bin/kc.sh build
 
-FROM quay.io/keycloak/keycloak:26.7.1
+FROM quay.io/keycloak/keycloak:${KEYCLOAK_VERSION}
 COPY --from=builder /opt/keycloak /opt/keycloak
 ENTRYPOINT ["/opt/keycloak/bin/kc.sh"]
 CMD ["start"]
