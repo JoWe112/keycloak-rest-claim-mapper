@@ -14,7 +14,7 @@ cd kc-rest-claim-mapper
 mvn clean package -q
 ```
 
-The output fat JAR is `target/kc-rest-claim-mapper-1.2.2.jar`.  
+The output fat JAR is `target/kc-rest-claim-mapper-<version>.jar`.  
 It contains all bundled dependencies (Apache HttpClient 5, Jackson, Jayway JSONPath) with
 shaded package names to avoid classpath conflicts.
 
@@ -22,7 +22,8 @@ shaded package names to avoid classpath conflicts.
 
 ```bash
 # 1. Copy to providers directory
-cp target/kc-rest-claim-mapper-1.2.2.jar /opt/keycloak/providers/
+VERSION=1.3.0
+cp target/kc-rest-claim-mapper-${VERSION}.jar /opt/keycloak/providers/
 
 # 2. Re-run the Keycloak build step (required after adding a new provider)
 /opt/keycloak/bin/kc.sh build
@@ -41,7 +42,8 @@ cp target/kc-rest-claim-mapper-1.2.2.jar /opt/keycloak/providers/
 ARG KEYCLOAK_VERSION=26.8.1
 
 FROM quay.io/keycloak/keycloak:${KEYCLOAK_VERSION} AS builder
-COPY kc-rest-claim-mapper-1.2.2.jar /opt/keycloak/providers/
+ARG MAPPER_VERSION=1.3.0
+COPY kc-rest-claim-mapper-${MAPPER_VERSION}.jar /opt/keycloak/providers/
 RUN /opt/keycloak/bin/kc.sh build
 
 FROM quay.io/keycloak/keycloak:${KEYCLOAK_VERSION}
