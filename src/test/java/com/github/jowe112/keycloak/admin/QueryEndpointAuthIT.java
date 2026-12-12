@@ -39,7 +39,11 @@ import static org.junit.jupiter.api.Assertions.*;
  */
 class QueryEndpointAuthIT {
 
-    private static final String KEYCLOAK_IMAGE = "quay.io/keycloak/keycloak:26.6.4";
+    /** Same version as {@code keycloak.version} in pom.xml, passed in by the failsafe plugin. */
+    private static final String KEYCLOAK_IMAGE = "quay.io/keycloak/keycloak:"
+            + Objects.requireNonNull(System.getProperty("keycloak.version"),
+                    "System property keycloak.version is not set; run with 'mvn verify' "
+                            + "or pass -Dkeycloak.version=<version>");
     private static final String REALM = "itest";
     private static final ObjectMapper JSON = new ObjectMapper();
     private static final HttpClient HTTP = HttpClient.newHttpClient();

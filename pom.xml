@@ -47,6 +47,21 @@
         <testcontainers-keycloak.version>4.4.0</testcontainers-keycloak.version>
     </properties>
 
+    <dependencyManagement>
+        <dependencies>
+            <!-- Keeps every Jackson artifact on the same release. Without it, the
+                 older jackson-annotations that Keycloak brings in wins over the
+                 one jackson-databind needs, and ends up in the fat JAR. -->
+            <dependency>
+                <groupId>com.fasterxml.jackson</groupId>
+                <artifactId>jackson-bom</artifactId>
+                <version>${jackson.version}</version>
+                <type>pom</type>
+                <scope>import</scope>
+            </dependency>
+        </dependencies>
+    </dependencyManagement>
+
     <dependencies>
 
         <!-- ===================== Keycloak SPI (provided) ===================== -->
@@ -146,9 +161,9 @@
         <!--
             jackson-annotations is intentionally NOT declared explicitly:
             since 2.20 it uses a patch-less version scheme (2.22, not 2.22.0),
-            so ${jackson.version} no longer resolves for it. jackson-databind
-            pulls in the matching annotations version transitively, and the
-            shade plugin bundles it into the fat JAR either way.
+            so ${jackson.version} no longer resolves for it. The jackson-bom
+            import in dependencyManagement selects the version that matches
+            jackson-databind, and the shade plugin bundles it into the fat JAR.
         -->
 
         <!-- ===================== Jayway JSONPath (bundled) ================== -->
@@ -234,6 +249,12 @@
                 <groupId>org.apache.maven.plugins</groupId>
                 <artifactId>maven-failsafe-plugin</artifactId>
                 <version>3.6.1</version>
+                <configuration>
+                    <systemPropertyVariables>
+                        <!-- Test against the Keycloak version we compile for -->
+                        <keycloak.version>${keycloak.version}</keycloak.version>
+                    </systemPropertyVariables>
+                </configuration>
                 <executions>
                     <execution>
                         <goals>
