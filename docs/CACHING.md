@@ -7,7 +7,10 @@ attributes in the Keycloak database.  This avoids a REST API call on every token
 issuance and keeps latency low.
 
 **Transient (non-imported) users** have no Keycloak DB entry, so caching is not
-possible.  Their attributes are fetched live on every token issuance.
+possible.  Their attributes are fetched live for every token, UserInfo response and
+introspection response that the claims are added to.  Use the
+[token settings](ADMIN_GUIDE.md#token-settings-oidc-only) to turn off the ones you do
+not need.
 
 ## Cache Key Naming
 

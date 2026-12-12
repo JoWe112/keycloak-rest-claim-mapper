@@ -28,6 +28,11 @@ import java.util.*;
  * {@link TransientUserHandler}.</li>
  * <li>Writes the returned claim values into the token.</li>
  * </ol>
+ * <p>
+ * Which tokens and responses get the claims is controlled by the same settings
+ * as in Keycloak's built-in mappers. {@link AbstractOIDCProtocolMapper} checks
+ * them and calls {@code setClaim} only where the claims are wanted, so no REST
+ * call is made for a token type that is turned off.
  *
  * <h3>Registration</h3>
  * Registered via
@@ -37,7 +42,7 @@ import java.util.*;
  * Build a fat JAR and copy to {@code /opt/keycloak/providers/}.
  */
 public class RestClaimMapper extends AbstractOIDCProtocolMapper
-        implements OIDCAccessTokenMapper, OIDCIDTokenMapper, UserInfoTokenMapper {
+        implements OIDCAccessTokenMapper, OIDCIDTokenMapper, UserInfoTokenMapper, TokenIntrospectionTokenMapper {
 
     private static final Logger LOG = Logger.getLogger(RestClaimMapper.class);
 
@@ -49,7 +54,26 @@ public class RestClaimMapper extends AbstractOIDCProtocolMapper
 
     // ── Config property definitions ──────────────────────────────────────────
 
-    // Properties are sourced from shared RestMapperConfig
+    /** Shared REST settings plus the OIDC-only token settings. */
+    private static final List<ProviderConfigProperty> CONFIG_PROPERTIES;
+
+    /**
+     * Token settings that reproduce what this mapper did before it had any:
+     * claims in the ID token, every access token and UserInfo, but not in the
+     * introspection response.
+     */
+    private static final Map<String, String> LEGACY_TOKEN_SETTINGS = Map.of(
+            OIDCAttributeMapperHelper.INCLUDE_IN_ID_TOKEN, "true",
+            OIDCAttributeMapperHelper.INCLUDE_IN_ACCESS_TOKEN, "true",
+            OIDCAttributeMapperHelper.INCLUDE_IN_LIGHTWEIGHT_ACCESS_TOKEN, "true",
+            OIDCAttributeMapperHelper.INCLUDE_IN_USERINFO, "true",
+            OIDCAttributeMapperHelper.INCLUDE_IN_INTROSPECTION, "false");
+
+    static {
+        List<ProviderConfigProperty> props = new ArrayList<>(RestMapperConfig.COMMON_PROPERTIES);
+        OIDCAttributeMapperHelper.addIncludeInTokensConfig(props, RestClaimMapper.class);
+        CONFIG_PROPERTIES = Collections.unmodifiableList(props);
+    }
 
     // ── AbstractOIDCProtocolMapper overrides ──────────────────────────────────
 
@@ -77,10 +101,12 @@ public class RestClaimMapper extends AbstractOIDCProtocolMapper
 
     @Override
     public @NotNull List<ProviderConfigProperty> getConfigProperties() {
-        return RestMapperConfig.COMMON_PROPERTIES;
+        return CONFIG_PROPERTIES;
     }
 
     // ── Token transformation entry points ─────────────────────────────────────
+    // The superclass checks the token settings. Keycloak passes the mapper as it
+    // was saved, so the settings an older mapper lacks are filled in first.
 
     @Override
     public @NotNull AccessToken transformAccessToken(@NotNull AccessToken token,
@@ -88,8 +114,8 @@ public class RestClaimMapper extends AbstractOIDCProtocolMapper
             @NotNull KeycloakSession session,
             @NotNull UserSessionModel userSession,
             @Nullable ClientSessionContext clientSessionCtx) {
-        addClaims(token, mappingModel, userSession);
-        return token;
+        return super.transformAccessToken(token, withTokenSettings(mappingModel), session, userSession,
+                clientSessionCtx);
     }
 
     @Override
@@ -98,9 +124,8 @@ public class RestClaimMapper extends AbstractOIDCProtocolMapper
             @NotNull KeycloakSession session,
             @NotNull UserSessionModel userSession,
             @Nullable ClientSessionContext clientSessionCtx) {
-        // IDToken extends AccessToken so we can pass it directly
-        addClaims(token, mappingModel, userSession);
-        return token;
+        return super.transformIDToken(token, withTokenSettings(mappingModel), session, userSession,
+                clientSessionCtx);
     }
 
     @Override
@@ -109,20 +134,74 @@ public class RestClaimMapper extends AbstractOIDCProtocolMapper
             @NotNull KeycloakSession session,
             @NotNull UserSessionModel userSession,
             @Nullable ClientSessionContext clientSessionCtx) {
-        addClaims(token, mappingModel, userSession);
-        return token;
+        return super.transformUserInfoToken(token, withTokenSettings(mappingModel), session, userSession,
+                clientSessionCtx);
+    }
+
+    @Override
+    public @NotNull AccessToken transformIntrospectionToken(@NotNull AccessToken token,
+            @NotNull ProtocolMapperModel mappingModel,
+            @NotNull KeycloakSession session,
+            @NotNull UserSessionModel userSession,
+            @Nullable ClientSessionContext clientSessionCtx) {
+        return super.transformIntrospectionToken(token, withTokenSettings(mappingModel), session, userSession,
+                clientSessionCtx);
+    }
+
+    /**
+     * Returns the mapper as the Admin Console should show it, so that an older
+     * mapper displays, and on save keeps, the settings that actually apply.
+     */
+    @Override
+    public @NotNull ProtocolMapperModel getEffectiveModel(@NotNull KeycloakSession session,
+            @NotNull RealmModel realm,
+            @NotNull ProtocolMapperModel mappingModel) {
+        return super.getEffectiveModel(session, realm, withTokenSettings(mappingModel));
+    }
+
+    /**
+     * Fills in {@link #LEGACY_TOKEN_SETTINGS} for a mapper that has none of the
+     * token settings, i.e. one saved before they existed. Keycloak treats a
+     * missing setting as off, so without this an upgrade would silently remove
+     * the claims.
+     * <p>
+     * If at least one token setting is present the mapper is returned as is, and
+     * Keycloak's usual rules apply to any that are missing.
+     *
+     * @return the given model, or a copy with the settings added; the given model
+     *         is never modified
+     */
+    static @NotNull ProtocolMapperModel withTokenSettings(@NotNull ProtocolMapperModel model) {
+        Map<String, String> config = model.getConfig() != null ? model.getConfig() : Map.of();
+        if (LEGACY_TOKEN_SETTINGS.keySet().stream().anyMatch(config::containsKey)) {
+            return model;
+        }
+
+        Map<String, String> completed = new HashMap<>(config);
+        completed.putAll(LEGACY_TOKEN_SETTINGS);
+
+        ProtocolMapperModel copy = new ProtocolMapperModel();
+        copy.setId(model.getId());
+        copy.setName(model.getName());
+        copy.setProtocol(model.getProtocol());
+        copy.setProtocolMapper(model.getProtocolMapper());
+        copy.setConfig(completed);
+        return copy;
     }
 
     // ── Core logic ────────────────────────────────────────────────────────────
 
     /**
-     * Resolves REST claims and adds them to the token.
-     * Works for AccessToken, IDToken (both extend JsonWebToken which has
-     * getOtherClaims).
+     * Resolves REST claims and adds them to the token. Called by the superclass
+     * for each token or response that the claims are turned on for; an
+     * {@link AccessToken} is also an {@link IDToken}.
      */
-    private void addClaims(@NotNull JsonWebToken token,
+    @Override
+    protected void setClaim(@NotNull IDToken token,
             @NotNull ProtocolMapperModel mappingModel,
-            @NotNull UserSessionModel userSession) {
+            @NotNull UserSessionModel userSession,
+            @NotNull KeycloakSession session,
+            @Nullable ClientSessionContext clientSessionCtx) {
         try {
             Map<String, String> config = mappingModel.getConfig();
             List<EndpointConfig> endpoints = ConfigParser.parse(config);

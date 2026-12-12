@@ -104,3 +104,5 @@ To upgrade the provider:
 3. Restart Keycloak.
 
 Existing mapper configurations are stored in the Keycloak database and are preserved across upgrades.
+
+OIDC mappers saved before the [token settings](ADMIN_GUIDE.md#token-settings-oidc-only) were added keep adding their claims to the same tokens as before.

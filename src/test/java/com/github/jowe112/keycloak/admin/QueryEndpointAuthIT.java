@@ -1,7 +1,6 @@
 package com.github.jowe112.keycloak.admin;
 
 import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import com.sun.net.httpserver.HttpServer;
 import dasniko.testcontainers.keycloak.KeycloakContainer;
 import org.junit.jupiter.api.AfterAll;
@@ -10,23 +9,18 @@ import org.junit.jupiter.api.Test;
 import org.keycloak.admin.client.Keycloak;
 import org.keycloak.admin.client.resource.RealmResource;
 import org.keycloak.representations.idm.ClientRepresentation;
-import org.keycloak.representations.idm.CredentialRepresentation;
 import org.keycloak.representations.idm.RoleRepresentation;
-import org.keycloak.representations.idm.UserRepresentation;
 import org.testcontainers.Testcontainers;
 
-import java.io.File;
-import java.io.IOException;
 import java.net.InetSocketAddress;
 import java.net.URI;
-import java.net.URLEncoder;
-import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
-import java.util.Objects;
+import java.util.Map;
 
+import static com.github.jowe112.keycloak.KeycloakTestSupport.*;
 import static org.junit.jupiter.api.Assertions.*;
 
 /**
@@ -38,15 +32,6 @@ import static org.junit.jupiter.api.Assertions.*;
  * stands in for the external REST API the mapper would call.
  */
 class QueryEndpointAuthIT {
-
-    /** Same version as {@code keycloak.version} in pom.xml, passed in by the failsafe plugin. */
-    private static final String KEYCLOAK_IMAGE = "quay.io/keycloak/keycloak:"
-            + Objects.requireNonNull(System.getProperty("keycloak.version"),
-                    "System property keycloak.version is not set; run with 'mvn verify' "
-                            + "or pass -Dkeycloak.version=<version>");
-    private static final String REALM = "itest";
-    private static final ObjectMapper JSON = new ObjectMapper();
-    private static final HttpClient HTTP = HttpClient.newHttpClient();
 
     private static HttpServer stub;
     private static int stubPort;
@@ -68,19 +53,13 @@ class QueryEndpointAuthIT {
         // Make the host stub reachable from inside the container.
         Testcontainers.exposeHostPorts(stubPort);
 
-        keycloak = new KeycloakContainer(KEYCLOAK_IMAGE)
-                .withProviderLibsFrom(List.of(findProviderJar()))
-                .withRealmImportFile("/itest-realm.json");
+        keycloak = newKeycloak();
         keycloak.start();
 
         createTestUsers();
     }
 
-    /**
-     * Creates the two test users via the admin client so passwords are set as
-     * non-temporary with no pending required actions (realm-import users hit
-     * "Account is not fully set up" on a direct-access grant otherwise).
-     */
+    /** Creates the two test users; only {@code adminuser} may manage clients. */
     private static void createTestUsers() {
         try (Keycloak admin = keycloak.getKeycloakAdminClient()) {
             RealmResource realm = admin.realm(REALM);
@@ -95,31 +74,6 @@ class QueryEndpointAuthIT {
                     .roles().get("manage-clients").toRepresentation();
             realm.users().get(adminUserId).roles()
                     .clientLevel(realmMgmt.getId()).add(List.of(manageClients));
-        }
-    }
-
-    private static String createUser(RealmResource realm, String username, String password) {
-        CredentialRepresentation cred = new CredentialRepresentation();
-        cred.setType(CredentialRepresentation.PASSWORD);
-        cred.setValue(password);
-        cred.setTemporary(false);
-
-        UserRepresentation user = new UserRepresentation();
-        user.setUsername(username);
-        user.setEnabled(true);
-        user.setEmailVerified(true);
-        // KC 26's declarative user profile requires a complete profile; an
-        // incomplete one adds a VERIFY_PROFILE action → "Account is not fully set up".
-        user.setEmail(username + "@example.com");
-        user.setFirstName(username);
-        user.setLastName("Test");
-        user.setRequiredActions(List.of());
-        user.setCredentials(List.of(cred));
-
-        try (var resp = realm.users().create(user)) {
-            assertEquals(201, resp.getStatus(), "failed to create user " + username);
-            String location = resp.getHeaderString("Location");
-            return location.substring(location.lastIndexOf('/') + 1);
         }
     }
 
@@ -194,35 +148,10 @@ class QueryEndpointAuthIT {
 
     private static String passwordGrant(String realm, String clientId, String username, String password)
             throws Exception {
-        String url = keycloak.getAuthServerUrl() + "/realms/" + realm + "/protocol/openid-connect/token";
-        String form = "grant_type=password"
-                + "&client_id=" + enc(clientId)
-                + "&username=" + enc(username)
-                + "&password=" + enc(password);
-
-        HttpRequest req = HttpRequest.newBuilder(URI.create(url))
-                .header("Content-Type", "application/x-www-form-urlencoded")
-                .POST(HttpRequest.BodyPublishers.ofString(form))
-                .build();
-        HttpResponse<String> resp = HTTP.send(req, HttpResponse.BodyHandlers.ofString());
-        assertEquals(200, resp.statusCode(), "token request failed: " + resp.body());
-        return JSON.readTree(resp.body()).path("access_token").asText();
-    }
-
-    private static String enc(String s) {
-        return URLEncoder.encode(s, StandardCharsets.UTF_8);
-    }
-
-    /** Locates the shaded provider JAR built during the package phase. */
-    private static File findProviderJar() throws IOException {
-        File target = new File("target");
-        File[] jars = target.listFiles((dir, name) ->
-                name.startsWith("kc-rest-claim-mapper-")
-                        && name.endsWith(".jar")
-                        && !name.startsWith("original-"));
-        if (jars == null || jars.length == 0) {
-            throw new IOException("Provider JAR not found in target/ — run 'mvn package' first");
-        }
-        return Objects.requireNonNull(jars)[0];
+        return postForm(keycloak.getAuthServerUrl() + "/realms/" + realm + "/protocol/openid-connect/token", Map.of(
+                "grant_type", "password",
+                "client_id", clientId,
+                "username", username,
+                "password", password)).path("access_token").asText();
     }
 }

@@ -7,6 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- **Token settings for the OIDC mapper** — choose whether the claims are added to the ID token, access token, lightweight access token, UserInfo and token introspection, as in Keycloak's built-in mappers. The REST APIs are not called for tokens that are turned off. Mappers saved before this release keep adding claims to the same tokens as before ([#107](https://github.com/JoWe112/keycloak-rest-claim-mapper/issues/107))
+
 ### Changed
 - Bundled **GraalVM** `25.2.4` → `25.4.4.1.1` ([#95](https://github.com/JoWe112/keycloak-rest-claim-mapper/pull/95))
 - Bundled **Apache HttpClient5** `5.6.4` → `5.6.5` ([#99](https://github.com/JoWe112/keycloak-rest-claim-mapper/pull/99))
@@ -18,6 +21,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The fat JAR now bundles the `jackson-annotations` version that matches `jackson-databind` (`2.22`) instead of the older `2.21` brought in by Keycloak ([#105](https://github.com/JoWe112/keycloak-rest-claim-mapper/issues/105))
 
 ### Tests
+- Integration tests for the token settings against a real Keycloak, including mappers saved before the settings existed ([#107](https://github.com/JoWe112/keycloak-rest-claim-mapper/issues/107))
 - The Test Query integration test now runs against the Keycloak version the provider is compiled for, instead of a hardcoded `26.6.4` ([#105](https://github.com/JoWe112/keycloak-rest-claim-mapper/issues/105))
 
 ### Docs

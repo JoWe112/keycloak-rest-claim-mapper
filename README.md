@@ -12,6 +12,7 @@ A **Keycloak 26.x custom OIDC and SAML Protocol Mapper** that enriches federated
 - 📜 **GraalVM Polyglot JS** for dynamic query string construction (`query.script`)
 - 🗂️ **JSONPath** (Jayway) and plain field mapping to OIDC claims and SAML attributes
 - 🧩 **Structured JSON claims** — map entire arrays of objects into a single claim with the `json:` prefix (ideal for GraphQL responses)
+- 🎯 **Token settings** — choose whether claims are added to the ID token, access token, lightweight access token, UserInfo and token introspection, as in Keycloak's built-in mappers (OIDC)
 - 🧪 **Test Query panel** — live REST endpoint testing via Admin API without a real user login
 - 📦 Deployed as a single fat JAR in `/opt/keycloak/providers/`
 
@@ -64,6 +65,11 @@ See [`docs/ADMIN_GUIDE.md`](docs/ADMIN_GUIDE.md) for the full configuration refe
 | `endpoint.N.query.param.K` | User context field name (e.g. `username`, `email`, `sub`) |
 | `endpoint.N.query.script` | JS expression building the query string |
 | `endpoint.N.mapping` | `apiField→claimName` pairs (comma-separated, JSONPath supported) |
+| `id.token.claim` | Add the claims to the ID token (OIDC only, default: `true`) |
+| `access.token.claim` | Add the claims to the access token (OIDC only, default: `true`) |
+| `lightweight.claim` | Add the claims to lightweight access tokens (OIDC only, default: `false`) |
+| `userinfo.token.claim` | Add the claims to the UserInfo response (OIDC only, default: `true`) |
+| `introspection.token.claim` | Add the claims to the token introspection response (OIDC only, default: `true`) |
 
 ## Project Structure
 
