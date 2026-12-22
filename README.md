@@ -29,7 +29,7 @@ This produces `target/kc-rest-claim-mapper-<version>.jar` (a shaded fat JAR with
 ### 2. Deploy
 
 ```bash
-VERSION=1.3.0
+VERSION=1.4.0
 cp target/kc-rest-claim-mapper-${VERSION}.jar /opt/keycloak/providers/
 /opt/keycloak/bin/kc.sh build
 /opt/keycloak/bin/kc.sh start

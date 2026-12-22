@@ -5,16 +5,25 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [1.4.0] - 2026-12-22
+
+Adds a `clientId` variable for query scripts, and picks up upstream updates to
+the libraries bundled inside the fat JAR. Existing mappers keep working as before.
 
 ### Added
 - **`clientId` query variable** — the client ID of the client the token or SAML assertion is issued for can be selected as a query param and used in the query script. For persistent users, an endpoint that uses it is cached separately for each client, so a mapper in a shared client scope never puts one client's answer in another client's token ([#115](https://github.com/JoWe112/keycloak-rest-claim-mapper/issues/115))
 
 ### Changed
 - A user attribute named `clientId` can no longer be used as a query param: the built-in `clientId` variable takes its place ([#115](https://github.com/JoWe112/keycloak-rest-claim-mapper/issues/115))
+- Bundled **GraalVM** `25.4.4.1.1` → `25.6.5.1` ([#112](https://github.com/JoWe112/keycloak-rest-claim-mapper/pull/112))
+- Bundled **Jackson** `2.22.4` → `2.23.1` ([#111](https://github.com/JoWe112/keycloak-rest-claim-mapper/pull/111))
 
 ### Tests
 - Integration test with two clients sharing one client scope, checking each gets its own cached answer ([#115](https://github.com/JoWe112/keycloak-rest-claim-mapper/issues/115))
+
+### Dependencies
+- testcontainers-keycloak `4.4.0` → `4.4.1` ([#114](https://github.com/JoWe112/keycloak-rest-claim-mapper/pull/114))
+- maven-failsafe-plugin `3.6.1` → `3.7.0` ([#113](https://github.com/JoWe112/keycloak-rest-claim-mapper/pull/113))
 
 ## [1.3.0] - 2026-12-12
 

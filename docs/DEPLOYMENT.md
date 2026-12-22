@@ -22,7 +22,7 @@ shaded package names to avoid classpath conflicts.
 
 ```bash
 # 1. Copy to providers directory
-VERSION=1.3.0
+VERSION=1.4.0
 cp target/kc-rest-claim-mapper-${VERSION}.jar /opt/keycloak/providers/
 
 # 2. Re-run the Keycloak build step (required after adding a new provider)
@@ -42,7 +42,7 @@ cp target/kc-rest-claim-mapper-${VERSION}.jar /opt/keycloak/providers/
 ARG KEYCLOAK_VERSION=26.8.1
 
 FROM quay.io/keycloak/keycloak:${KEYCLOAK_VERSION} AS builder
-ARG MAPPER_VERSION=1.3.0
+ARG MAPPER_VERSION=1.4.0
 COPY kc-rest-claim-mapper-${MAPPER_VERSION}.jar /opt/keycloak/providers/
 RUN /opt/keycloak/bin/kc.sh build
 
