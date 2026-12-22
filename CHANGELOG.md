@@ -5,6 +5,14 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Changed
+- The Release workflow uses the version's `CHANGELOG.md` section as the GitHub release notes instead of generated notes, and fails before publishing if that section is missing or the tag does not match the `pom.xml` version ([#119](https://github.com/JoWe112/keycloak-rest-claim-mapper/issues/119))
+
+### Docs
+- `CONTRIBUTING.md` describes the release process ([#119](https://github.com/JoWe112/keycloak-rest-claim-mapper/issues/119))
+
 ## [1.4.0] - 2026-12-22
 
 Adds a `clientId` variable for query scripts, and picks up upstream updates to
