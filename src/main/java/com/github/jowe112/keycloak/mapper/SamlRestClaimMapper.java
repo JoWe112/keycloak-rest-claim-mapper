@@ -97,13 +97,15 @@ public class SamlRestClaimMapper extends AbstractSAMLProtocolMapper implements S
             }
 
             UserModel user = userSession.getUser();
-            Map<String, String> userCtx = RestMapperConfig.buildUserContext(user, userSession);
+            ClientModel client = clientSession != null ? clientSession.getClient() : null;
+            Map<String, String> userCtx = RestMapperConfig.buildUserContext(user, userSession, client);
 
             long ttl = RestMapperConfig.parseLongOrDefault(config.get(RestMapperConfig.CFG_CACHE_TTL), 300L);
 
             Map<String, Object> claims;
             if (RestMapperConfig.isPersistentUser(user)) {
-                claims = PersistentUserHandler.fetchAndCache(user, mappingModel.getId(), endpoints, userCtx, ttl);
+                claims = PersistentUserHandler.fetchAndCache(user, mappingModel.getId(),
+                        client != null ? client.getId() : null, endpoints, userCtx, ttl);
             } else {
                 claims = TransientUserHandler.fetchLive(endpoints, userCtx);
             }

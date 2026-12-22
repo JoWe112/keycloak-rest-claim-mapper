@@ -107,4 +107,28 @@ class PersistentUserHandlerTest {
         assertNull(PersistentUserHandler.decodeCached(List.of()));
         assertNull(PersistentUserHandler.decodeCached(null));
     }
+
+    // ── cacheScope (#115) ────────────────────────────────────────────────────
+
+    private static EndpointConfig endpointWithParams(String... params) {
+        return new EndpointConfig(1, "https://api.example.com", "apikey", "", List.of(params), "\"\"", List.of());
+    }
+
+    @Test
+    void endpointUsingClientIdIsCachedPerClient() {
+        assertEquals("m1.client.c-uuid",
+                PersistentUserHandler.cacheScope("m1", endpointWithParams("username", "clientId"), "c-uuid"));
+    }
+
+    @Test
+    void endpointNotUsingClientIdKeepsMapperScope() {
+        assertEquals("m1",
+                PersistentUserHandler.cacheScope("m1", endpointWithParams("username"), "c-uuid"));
+    }
+
+    @Test
+    void unknownClientKeepsMapperScope() {
+        assertEquals("m1", PersistentUserHandler.cacheScope("m1", endpointWithParams("clientId"), null));
+        assertEquals("m1", PersistentUserHandler.cacheScope("m1", endpointWithParams("clientId"), " "));
+    }
 }

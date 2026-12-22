@@ -1,6 +1,7 @@
 package com.github.jowe112.keycloak.mapper;
 
 import org.jboss.logging.Logger;
+import org.keycloak.models.ClientModel;
 import org.keycloak.models.UserModel;
 import org.keycloak.models.UserSessionModel;
 import org.keycloak.provider.ProviderConfigProperty;
@@ -17,6 +18,16 @@ public final class RestMapperConfig {
 
     public static final String CFG_ENDPOINT_COUNT = "endpoint.count";
     public static final String CFG_CACHE_TTL = "cache.ttl.seconds";
+
+    // ── User context field names ─────────────────────────────────────────────
+
+    /**
+     * User context field holding the {@code clientId} of the client the token
+     * or assertion is issued for (#115). An endpoint that selects it as a query
+     * param gets its persistent-user cache kept separately per client, see
+     * {@link PersistentUserHandler#cacheScope}.
+     */
+    public static final String CTX_CLIENT_ID = "clientId";
 
     // ── Config property definitions ──────────────────────────────────────────
 
@@ -65,7 +76,7 @@ public final class RestMapperConfig {
                 props.add(cfgProp(prefix + ".query.param." + k,
                         "Endpoint " + n + ": Query Param " + k,
                         "Keycloak user context field to expose as script variable "
-                                + "(e.g. 'username', 'email', 'sub'). Leave blank to disable.",
+                                + "(e.g. 'username', 'email', 'sub', 'clientId'). Leave blank to disable.",
                         ProviderConfigProperty.STRING_TYPE, ""));
             }
 
@@ -95,9 +106,17 @@ public final class RestMapperConfig {
     /**
      * Builds a flat map of Keycloak user context fields that can be
      * referenced by query scripts.
+     * <p>
+     * Built-in fields take precedence over user attributes of the same name.
+     *
+     * @param user        the user the token is issued for
+     * @param userSession the user's session
+     * @param client      the client the token is issued for, or {@code null} if
+     *                    unknown; then {@code clientId} is an empty string
+     * @return field name → value; never contains {@code null} values
      */
     public static @NotNull Map<String, String> buildUserContext(@NotNull UserModel user,
-            @NotNull UserSessionModel userSession) {
+            @NotNull UserSessionModel userSession, @Nullable ClientModel client) {
         Map<String, String> ctx = new HashMap<>();
         // Standard claims
         ctx.put("sub", user.getId());
@@ -107,6 +126,8 @@ public final class RestMapperConfig {
         ctx.put("lastName", nvl(user.getLastName()));
         // Session
         ctx.put("sessionId", nvl(userSession.getId()));
+        // Client the token is issued for
+        ctx.put(CTX_CLIENT_ID, client != null ? nvl(client.getClientId()) : "");
         // All user attributes (flat, first value)
         user.getAttributes().forEach((k, v) -> {
             if (v != null && !v.isEmpty()) {
