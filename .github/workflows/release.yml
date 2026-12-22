@@ -13,6 +13,24 @@ jobs:
 
     steps:
       - uses: actions/checkout@v7
+        with:
+          # Full history and tags, to find the previous release for the compare link
+          fetch-depth: 0
+
+      # Runs before the build so a release with no notes fails fast. The tag is
+      # passed through env, never interpolated into the script.
+      - name: Extract release notes from CHANGELOG.md
+        env:
+          TAG: ${{ github.ref_name }}
+          REPO_URL: ${{ github.server_url }}/${{ github.repository }}
+          NOTES_FILE: ${{ runner.temp }}/release-notes.md
+        run: |
+          .github/scripts/changelog-section.sh "${TAG#v}" > "$NOTES_FILE"
+          previous="$(git describe --tags --abbrev=0 --match 'v*.*.*' "${TAG}^" 2>/dev/null || true)"
+          if [ -n "$previous" ]; then
+            printf '\n**Full Changelog**: %s/compare/%s...%s\n' "$REPO_URL" "$previous" "$TAG" >> "$NOTES_FILE"
+          fi
+          cat "$NOTES_FILE"
 
       - name: Set up JDK 21
         uses: actions/setup-java@v6
@@ -21,18 +39,29 @@ jobs:
           distribution: 'temurin'
           cache: maven
 
+      - name: Get project version
+        run: echo "VERSION=$(mvn help:evaluate -Dexpression=project.version -q -DforceStdout)" >> "$GITHUB_ENV"
+
+      # A tag that does not match pom.xml would publish a JAR with the wrong
+      # version, or no JAR at all.
+      - name: Check tag matches pom.xml version
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          if [ "${TAG#v}" != "$VERSION" ]; then
+            echo "Tag $TAG does not match pom.xml version $VERSION" >&2
+            exit 1
+          fi
+
       - name: Build with Maven
         run: mvn -B clean package -DskipTests
-
-      - name: Get project version
-        id: get_version
-        run: echo "VERSION=$(mvn help:evaluate -Dexpression=project.version -q -DforceStdout)" >> $GITHUB_ENV
 
       - name: Create GitHub Release
         uses: softprops/action-gh-release@v3
         with:
           files: target/kc-rest-claim-mapper-${{ env.VERSION }}.jar
           name: Release ${{ github.ref_name }}
+          body_path: ${{ runner.temp }}/release-notes.md
           draft: false
           prerelease: false
-          generate_release_notes: true
+          fail_on_unmatched_files: true
