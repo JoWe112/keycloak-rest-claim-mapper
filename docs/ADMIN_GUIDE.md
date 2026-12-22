@@ -255,7 +255,7 @@ The `RestClaimMapper` makes HTTP GET requests by default, but you can send Graph
 
 ### Scenario
 
-You want to run this GraphQL query, injecting the user's `username`:
+You want to run this GraphQL query, injecting the user's `username` and the `clientId` of the client the token is issued for (here `my-app`), so the API can return the user's entitlements for that client:
 
 ```graphql
 query {
@@ -271,6 +271,9 @@ query {
       name
       description
     }
+    entitlements(clientId: "my-app") {
+      name
+    }
   }
 }
 ```
@@ -283,10 +286,20 @@ To achieve this, configure `query.script` to build a valid GraphQL GET query str
 |---|---|
 | `endpoint.1.url` | `https://api.example.com/graphql` |
 | `endpoint.1.query.param.1` | `username` |
-| `endpoint.1.query.script` | <pre>"?query=" + encodeURIComponent(&#96;query { ldapUser<br>(uid: "${username}")<br> { cn mail memberOf title { org } team { id name description } } <br>}&#96;)</pre> |
-| `endpoint.1.mapping` | `$.data.ldapUser[0].title.org→org, $.data.ldapUser[0].team.name→team_name, $.data.ldapUser[0].memberOf→groups` |
+| `endpoint.1.query.param.2` | `clientId` |
+| `endpoint.1.query.script` | <pre>"?query=" + encodeURIComponent(&#96;query { ldapUser<br>(uid: "${username}")<br> { cn mail memberOf title { org } team { id name description }<br> entitlements(clientId: "${clientId}") { name } } <br>}&#96;)</pre> |
+| `endpoint.1.mapping` | `$.data.ldapUser[0].title.org→org, $.data.ldapUser[0].team.name→team_name, $.data.ldapUser[0].memberOf→groups, $.data.ldapUser[0].entitlements[*].name→client_entitlements` |
 
-*Note how the template literal (the backticks `` ` ``) allows the query string to span multiple lines, and allows direct injection of JS variables with `${username}`.*
+*Note how the template literal (the backticks `` ` ``) allows the query string to span multiple lines, and allows direct injection of JS variables with `${username}` and `${clientId}`.*
+
+> **Per-client cache:** because this endpoint uses `clientId`, persistent users' results are cached separately for each client. If the mapper is in a client scope shared by several clients, each client's token gets that client's entitlements. See [CACHING.md](CACHING.md#cache-key-naming).
+
+> **Tip — pass values as GraphQL variables:** text inserted into the query with `${...}` becomes part of the GraphQL query itself, so a value containing `"` breaks the query or changes what it asks for. Apollo also accepts the variables as a JSON-encoded `variables` parameter, and `JSON.stringify` escapes them safely:
+> ```js
+> "?query=" + encodeURIComponent(`query ($uid: String!, $clientId: String!) {
+>   ldapUser(uid: $uid) { cn mail memberOf entitlements(clientId: $clientId) { name } }
+> }`) + "&variables=" + encodeURIComponent(JSON.stringify({ uid: username, clientId: clientId }))
+> ```
 
 > **Tip on GraphQL Arrays:** If your GraphQL query returns a list/array of items (for example, `{"data": {"ldapUser": [{"id": "jdoe"}]}}`) instead of a single object, you can either use array indexing to pick individual fields (`$.data.ldapUser[0].id→user_legacy_id`) or use the `json:` prefix to map the entire array as a structured claim (`$.data.ldapUser→json:users`). See [Structured JSON Claims](#structured-json-claims).
 

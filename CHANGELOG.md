@@ -12,6 +12,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Docs
 - `CONTRIBUTING.md` describes the release process ([#119](https://github.com/JoWe112/keycloak-rest-claim-mapper/issues/119))
+- The GraphQL (Apollo) example in the admin guide also passes `clientId`, and shows how to pass values as GraphQL variables ([#121](https://github.com/JoWe112/keycloak-rest-claim-mapper/issues/121))
 
 ## [1.4.0] - 2026-12-22
 
