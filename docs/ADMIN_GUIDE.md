@@ -255,11 +255,11 @@ The `RestClaimMapper` makes HTTP GET requests by default, but you can send Graph
 
 ### Scenario
 
-You want to run this GraphQL query, injecting the user's `username`:
+You want to run this GraphQL query, injecting the user's `username` and the requesting `clientId` (for example, to fetch client-specific entitlements):
 
 ```graphql
-query {
-  ldapUser(uid: "jdoe") {
+query ($uid: String!, $clientId: String!) {
+  ldapUser(uid: $uid) {
     cn
     mail
     memberOf
@@ -271,22 +271,26 @@ query {
       name
       description
     }
+    entitlements(clientId: $clientId)
   }
 }
 ```
 
 ### Mapper Configuration
 
-To achieve this, configure `query.script` to build a valid GraphQL GET query string. Since the query spans multiple lines, you **must use JavaScript template literals (backticks)** instead of regular quotes. 
+To achieve this, configure `query.script` to build a valid GraphQL GET query string. Since the query spans multiple lines, you **must use JavaScript template literals (backticks)** instead of regular quotes.
 
 | Key | Value |
 |---|---|
 | `endpoint.1.url` | `https://api.example.com/graphql` |
 | `endpoint.1.query.param.1` | `username` |
-| `endpoint.1.query.script` | <pre>"?query=" + encodeURIComponent(&#96;query { ldapUser<br>(uid: "${username}")<br> { cn mail memberOf title { org } team { id name description } } <br>}&#96;)</pre> |
-| `endpoint.1.mapping` | `$.data.ldapUser[0].title.org→org, $.data.ldapUser[0].team.name→team_name, $.data.ldapUser[0].memberOf→groups` |
+| `endpoint.1.query.param.2` | `clientId` |
+| `endpoint.1.query.script` | <pre>"?query=" + encodeURIComponent(&#96;query ($uid: String!, $clientId: String!) { ldapUser(uid: $uid) { cn mail memberOf title { org } team { id name description } entitlements(clientId: $clientId) } }&#96;) + "&amp;variables=" + encodeURIComponent(JSON.stringify({ uid: username, clientId: clientId }))</pre> |
+| `endpoint.1.mapping` | `$.data.ldapUser[0].title.org→org, $.data.ldapUser[0].team.name→team_name, $.data.ldapUser[0].memberOf→groups, $.data.ldapUser[0].entitlements→entitlements` |
 
-*Note how the template literal (the backticks `` ` ``) allows the query string to span multiple lines, and allows direct injection of JS variables with `${username}`.*
+*Because this endpoint uses `clientId`, responses for persistent users are cached separately for each client — so a mapper in a shared client scope never serves one client's entitlements in another client's token. See [CACHING.md](CACHING.md#cache-key-naming).*
+
+> **Tip on GraphQL Variables:** Pass dynamic values with `&variables=` and `JSON.stringify(...)` rather than interpolating them directly into the query string (such as `uid: "${username}"`). If a value contains `"`, direct interpolation can break or alter the query.
 
 > **Tip on GraphQL Arrays:** If your GraphQL query returns a list/array of items (for example, `{"data": {"ldapUser": [{"id": "jdoe"}]}}`) instead of a single object, you can either use array indexing to pick individual fields (`$.data.ldapUser[0].id→user_legacy_id`) or use the `json:` prefix to map the entire array as a structured claim (`$.data.ldapUser→json:users`). See [Structured JSON Claims](#structured-json-claims).
 
