@@ -29,9 +29,11 @@ import java.util.concurrent.TimeoutException;
  * Cache attribute naming convention:
  * 
  * <pre>
- *   rest_claim_mapper.&lt;claimName&gt;           — the cached claim value (String)
- *   rest_claim_mapper.endpoint.N.cached_at  — epoch seconds of last fetch (String)
+ *   rest_claim_mapper.&lt;scope&gt;.&lt;claimName&gt;     — the cached claim value
+ *   rest_claim_mapper.&lt;scope&gt;.epN.cached_at  — "epochSeconds|configHash" of last fetch
  * </pre>
+ * {@code <scope>} is the mapper ID, or {@code <mapperId>.client.<clientUuid>}
+ * for an endpoint whose query uses {@code clientId} (see {@link #cacheScope}).
  */
 public final class PersistentUserHandler {
 
@@ -67,14 +69,18 @@ public final class PersistentUserHandler {
 
     // Holds the result from the background HTTP request so we can apply it safely
     // on the main thread
-    private record EndpointFetchResult(@NotNull EndpointConfig endpoint, @NotNull Map<String, Object> claims,
-            boolean success) {
+    private record EndpointFetchResult(@NotNull EndpointConfig endpoint, @NotNull String scope,
+            @NotNull Map<String, Object> claims, boolean success) {
     }
 
     /**
      * Fetches and caches REST attributes for a persistent user.
      *
      * @param user        the Keycloak UserModel (already in DB)
+     * @param mapperId    ID of the protocol mapper; namespaces the cache
+     * @param clientUuid  internal ID of the client the token is issued for, or
+     *                    {@code null} if unknown; keys the cache of endpoints
+     *                    whose query uses {@code clientId}
      * @param endpoints   parsed endpoint configurations
      * @param userContext map of user context fields (sub, email, username, …)
      * @param ttlSeconds  cache TTL in seconds
@@ -83,6 +89,7 @@ public final class PersistentUserHandler {
     public static @NotNull Map<String, Object> fetchAndCache(
             @NotNull UserModel user,
             @NotNull String mapperId,
+            @Nullable String clientUuid,
             @NotNull List<EndpointConfig> endpoints,
             @NotNull Map<String, String> userContext,
             long ttlSeconds) {
@@ -96,7 +103,8 @@ public final class PersistentUserHandler {
                 continue;
             }
 
-            String cachedAtKey = CACHE_PREFIX + mapperId + ".ep" + ep.getIndex() + ".cached_at";
+            String scope = cacheScope(mapperId, ep, clientUuid);
+            String cachedAtKey = CACHE_PREFIX + scope + ".ep" + ep.getIndex() + ".cached_at";
             List<String> cachedAtValues = user.getAttributeStream(cachedAtKey).toList();
             boolean cacheHit = false;
 
@@ -109,7 +117,7 @@ public final class PersistentUserHandler {
                     if ((now - cachedAt) < ttlSeconds && cachedHash.equals(ep.getConfigHash())) {
                         // Within TTL and config hash matches — read from user attributes
                         LOG.debugf("Cache hit for endpoint %d, user %s", ep.getIndex(), user.getId());
-                        Map<String, Object> cachedClaims = readFromCache(user, mapperId, ep);
+                        Map<String, Object> cachedClaims = readFromCache(user, scope, ep);
                         finalClaims.putAll(cachedClaims);
                         cacheHit = true;
                     }
@@ -130,11 +138,11 @@ public final class PersistentUserHandler {
 
                     if (rawJson == null) {
                         LOG.warnf("Endpoint %d returned no data for user %s", ep.getIndex(), user.getId());
-                        return new EndpointFetchResult(ep, Map.of(), false);
+                        return new EndpointFetchResult(ep, scope, Map.of(), false);
                     }
 
                     Map<String, Object> mapped = JsonPathMapper.map(rawJson, ep.getMappingRules());
-                    return new EndpointFetchResult(ep, mapped, true);
+                    return new EndpointFetchResult(ep, scope, mapped, true);
                 }, EXECUTOR);
 
                 fetchTasks.add(future);
@@ -157,7 +165,7 @@ public final class PersistentUserHandler {
                     // Persist to Keycloak UserModel attributes (JPA requires an active transaction)
                     // This MUST run on the main thread
                     for (Map.Entry<String, Object> entry : mappedClaims.entrySet()) {
-                        String attrKey = CACHE_PREFIX + mapperId + "." + entry.getKey();
+                        String attrKey = CACHE_PREFIX + result.scope() + "." + entry.getKey();
                         Object val = entry.getValue();
                         if (isStructuredValue(val)) {
                             user.setSingleAttribute(attrKey, encodeStructured(val));
@@ -169,7 +177,7 @@ public final class PersistentUserHandler {
                     }
 
                     // Update cached_at timestamp with the config hash
-                    String cachedAtKey = CACHE_PREFIX + mapperId + ".ep" + ep.getIndex() + ".cached_at";
+                    String cachedAtKey = CACHE_PREFIX + result.scope() + ".ep" + ep.getIndex() + ".cached_at";
                     String cacheValue = now + "|" + ep.getConfigHash();
                     user.setSingleAttribute(cachedAtKey, cacheValue);
                 }
@@ -183,12 +191,35 @@ public final class PersistentUserHandler {
         return finalClaims;
     }
 
-    /** Reads cached claims from UserModel attributes. */
-    private static @NotNull Map<String, Object> readFromCache(@NotNull UserModel user, @NotNull String mapperId,
+    /**
+     * Returns the cache namespace for an endpoint.
+     * <p>
+     * An endpoint whose query uses {@code clientId} gets different answers for
+     * different clients, so its cache is kept per client:
+     * {@code <mapperId>.client.<clientUuid>}. Otherwise a mapper in a client
+     * scope shared by several clients would put one client's cached answer in
+     * another client's token. The client's internal UUID is used rather than
+     * its {@code clientId}, which can be a long URL (SAML) and is not limited to
+     * characters that are safe in an attribute name.
+     * <p>
+     * All other endpoints, and calls without a known client, use the mapper ID,
+     * as before #115, so their existing caches stay valid.
+     */
+    static @NotNull String cacheScope(@NotNull String mapperId, @NotNull EndpointConfig ep,
+            @Nullable String clientUuid) {
+        if (clientUuid != null && !clientUuid.isBlank()
+                && ep.getQueryParams().contains(RestMapperConfig.CTX_CLIENT_ID)) {
+            return mapperId + ".client." + clientUuid;
+        }
+        return mapperId;
+    }
+
+    /** Reads cached claims from UserModel attributes in the given cache scope. */
+    private static @NotNull Map<String, Object> readFromCache(@NotNull UserModel user, @NotNull String scope,
             @NotNull EndpointConfig ep) {
         Map<String, Object> result = new HashMap<>();
         for (MappingRule rule : ep.getMappingRules()) {
-            String attrKey = CACHE_PREFIX + mapperId + "." + rule.getClaimName();
+            String attrKey = CACHE_PREFIX + scope + "." + rule.getClaimName();
             List<String> values = user.getAttributeStream(attrKey).toList();
             Object decoded = decodeCached(values);
             if (decoded != null) {

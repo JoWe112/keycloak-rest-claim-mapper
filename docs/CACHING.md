@@ -20,21 +20,26 @@ All cache attributes are namespaced to avoid conflicts with real user attributes
 |---|---|
 | `rest_claim_mapper.<mapperId>.<claimName>` | Cached claim value (String or multi-value) |
 | `rest_claim_mapper.<mapperId>.ep<N>.cached_at` | `<epoch seconds>\|<configHash>` |
+| `rest_claim_mapper.<mapperId>.client.<clientUuid>.<claimName>` | Cached claim value of an endpoint whose query uses `clientId` |
+| `rest_claim_mapper.<mapperId>.client.<clientUuid>.ep<N>.cached_at` | `cached_at` of an endpoint whose query uses `clientId` |
 
 > **Note on `<mapperId>`**: Every instance of the REST Claim Mapper you create gets a unique UUID. This ensures that if you configure two different mappers on the same client, their cache keys will never collide.
+
+> **Per-client cache (`clientId`)**: a mapper in a client scope has the same ID for every client that uses the scope. An endpoint that selects `clientId` as a query param can get a different answer for each client, so its cache keys include the client's internal UUID (`<clientUuid>`, the `id` in the Admin REST API, not the `clientId`). A user who logs in to several such clients gets one set of cache attributes per client. Endpoints that do not use `clientId` keep one cache for all clients.
 
 ## TTL Behaviour & Instant Invalidation
 
 ```
 At token issuance:
   for each endpoint N:
-    read rest_claim_mapper.<mapperId>.ep<N>.cached_at
+    scope = <mapperId>, or <mapperId>.client.<clientUuid> if the endpoint uses clientId
+    read rest_claim_mapper.<scope>.ep<N>.cached_at
     if missing OR (now - cached_at) >= cache.ttl.seconds OR configHash changed:
       → fetch from REST API
-      → store mapped values as rest_claim_mapper.<mapperId>.<claimName>
-      → store rest_claim_mapper.<mapperId>.ep<N>.cached_at = "now|newHash"
+      → store mapped values as rest_claim_mapper.<scope>.<claimName>
+      → store rest_claim_mapper.<scope>.ep<N>.cached_at = "now|newHash"
     else:
-      → read values directly from rest_claim_mapper.<mapperId>.<claimName>
+      → read values directly from rest_claim_mapper.<scope>.<claimName>
 ```
 
 **Instant Invalidation:** The mapper hashes its configuration (URL, Auth, Mapping Rules, etc.). If you change the endpoint settings in the Keycloak UI, the `<configHash>` changes, and the cache is immediately invalidated on the very next token issuance, bypassing the TTL.

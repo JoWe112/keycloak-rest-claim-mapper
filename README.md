@@ -63,7 +63,7 @@ See [`docs/ADMIN_GUIDE.md`](docs/ADMIN_GUIDE.md) for the full configuration refe
 | `endpoint.N.url` | REST API base URL |
 | `endpoint.N.auth.type` | `apikey`, `basic`, or `oauth2` |
 | `endpoint.N.auth.value` | API key, base64 encoded `username:password`, or `clientId:clientSecret:tokenUrl` |
-| `endpoint.N.query.param.K` | User context field name (e.g. `username`, `email`, `sub`) |
+| `endpoint.N.query.param.K` | User context field name (e.g. `username`, `email`, `sub`, `clientId`) |
 | `endpoint.N.query.script` | JS expression building the query string |
 | `endpoint.N.mapping` | `apiField→claimName` pairs (comma-separated, JSONPath supported) |
 | `id.token.claim` | Add the claims to the ID token (OIDC only, default: `true`) |

@@ -212,13 +212,15 @@ public class RestClaimMapper extends AbstractOIDCProtocolMapper
             }
 
             UserModel user = userSession.getUser();
-            Map<String, String> userCtx = RestMapperConfig.buildUserContext(user, userSession);
+            ClientModel client = clientOf(clientSessionCtx);
+            Map<String, String> userCtx = RestMapperConfig.buildUserContext(user, userSession, client);
 
             long ttl = RestMapperConfig.parseLongOrDefault(config.get(RestMapperConfig.CFG_CACHE_TTL), 300L);
 
             Map<String, Object> claims;
             if (RestMapperConfig.isPersistentUser(user)) {
-                claims = PersistentUserHandler.fetchAndCache(user, mappingModel.getId(), endpoints, userCtx, ttl);
+                claims = PersistentUserHandler.fetchAndCache(user, mappingModel.getId(),
+                        client != null ? client.getId() : null, endpoints, userCtx, ttl);
             } else {
                 claims = TransientUserHandler.fetchLive(endpoints, userCtx);
             }
@@ -230,6 +232,17 @@ public class RestClaimMapper extends AbstractOIDCProtocolMapper
             LOG.errorf(e, "RestClaimMapper: unexpected error — claims skipped for session %s",
                     userSession.getId());
         }
+    }
+
+    /**
+     * Returns the client the token is issued for, or {@code null} if Keycloak
+     * did not pass a client session.
+     */
+    private static @Nullable ClientModel clientOf(@Nullable ClientSessionContext clientSessionCtx) {
+        if (clientSessionCtx == null || clientSessionCtx.getClientSession() == null) {
+            return null;
+        }
+        return clientSessionCtx.getClientSession().getClient();
     }
 
     /**
